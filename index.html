@@ -8,17 +8,6 @@
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { background: #0a0e17; font-family: sans-serif; }
         
-        /* نافذة المنصة */
-        iframe {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            border: none;
-            z-index: 1;
-        }
-        
         /* زر التنشيط */
         #toggleBtn {
             position: fixed;
@@ -109,16 +98,43 @@
             font-size: 28px;
             cursor: pointer;
         }
+        
+        /* إشعار يطلب من المستخدم فتح المنصة */
+        #notice {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: #1e1e2e;
+            padding: 20px;
+            border-radius: 20px;
+            text-align: center;
+            color: white;
+            z-index: 10001;
+            box-shadow: 0 0 20px black;
+        }
+        #notice button {
+            margin-top: 15px;
+            padding: 10px 20px;
+            background: #4CAF50;
+            border: none;
+            border-radius: 30px;
+            color: white;
+            font-size: 16px;
+        }
     </style>
 </head>
 <body>
 
-<iframe id="tradingFrame" src="https://qxbroker.com"></iframe>
+<div id="notice">
+    <h3>🔐 AlkenazBot</h3>
+    <p>اضغط الزر أدناه لفتح منصة Quotex في نافذة جديدة</p>
+    <button id="openPlatform">🚀 افتح المنصة</button>
+</div>
 
-<button id="toggleBtn">▶️ تنشيط</button>
-<div id="menuBtn">☰</div>
-
-<div id="settings">
+<button id="toggleBtn" style="display:none;">▶️ تنشيط</button>
+<div id="menuBtn" style="display:none;">☰</div>
+<div id="settings" style="display:none;">
     <span class="close">&times;</span>
     <h3>⚙️ إعدادات البوت</h3>
     <label>💰 المبلغ:</label>
@@ -136,47 +152,33 @@
 </div>
 
 <script>
-    // متغيرات الروبوت
     let botActive = false;
-    let winCount = 0, lossCount = 0;
-    let timer = null;
+    let tradingWindow = null;
     let settings = { amount: 10, asset: "EURUSD", account: "demo" };
     
-    const frame = document.getElementById('tradingFrame');
-    const toggleBtn = document.getElementById('toggleBtn');
-    const menuBtn = document.getElementById('menuBtn');
-    const settingsDiv = document.getElementById('settings');
-    
-    // فتح وغلق القائمة
-    menuBtn.onclick = () => settingsDiv.classList.add('open');
-    document.querySelector('.close').onclick = () => settingsDiv.classList.remove('open');
-    
-    // حفظ الإعدادات
-    document.getElementById('saveSettings').onclick = () => {
-        settings.amount = parseFloat(document.getElementById('amount').value);
-        settings.asset = document.getElementById('asset').value;
-        settings.account = document.getElementById('account').value;
-        settingsDiv.classList.remove('open');
-        alert('✅ تم حفظ الإعدادات');
+    // فتح المنصة في نافذة جديدة
+    document.getElementById('openPlatform').onclick = () => {
+        tradingWindow = window.open('https://qxbroker.com', '_blank', 'width=400,height=800');
+        document.getElementById('notice').style.display = 'none';
+        document.getElementById('toggleBtn').style.display = 'block';
+        document.getElementById('menuBtn').style.display = 'flex';
+        document.getElementById('settings').style.display = 'block';
+        
+        // بدء محاولة حقن الكود في النافذة الجديدة
+        setTimeout(injectIntoTradingWindow, 5000);
     };
     
-    // دالة حقن كود التحليل داخل iframe
-    function injectBot() {
+    // حقن كود التحليل في نافذة التداول
+    function injectIntoTradingWindow() {
+        if (!tradingWindow) return;
         try {
-            const iframeDoc = frame.contentDocument || frame.contentWindow.document;
-            if (!iframeDoc || iframeDoc.readyState !== 'complete') {
-                setTimeout(injectBot, 2000);
-                return;
-            }
-            
-            const script = iframeDoc.createElement('script');
+            const script = tradingWindow.document.createElement('script');
             script.textContent = `
                 (function() {
                     let isActive = false;
                     let win = 0, loss = 0;
                     let intervalId = null;
                     
-                    // حساب RSI من الأسعار
                     function calculateRSI(prices, period=14) {
                         let gains=0, losses=0;
                         for(let i=1; i<=period; i++) {
@@ -190,14 +192,12 @@
                         return 100-(100/(1+rs));
                     }
                     
-                    // حساب المتوسط المتحرك
                     function calculateMA(prices, period=20) {
                         let sum=0;
                         for(let i=prices.length-period; i<prices.length; i++) sum+=prices[i];
                         return sum/period;
                     }
                     
-                    // جلب الأسعار من الشاشة
                     function getPrices() {
                         let prices=[];
                         let elements = document.querySelectorAll('.price-current, .quotes-live');
@@ -212,7 +212,6 @@
                         return prices.slice(-20);
                     }
                     
-                    // اتخاذ القرار
                     function getDecision() {
                         let prices = getPrices();
                         let rsi = calculateRSI(prices);
@@ -224,7 +223,6 @@
                         return null;
                     }
                     
-                    // تنفيذ الصفقة
                     function execute() {
                         if(!isActive) return;
                         let decision = getDecision();
@@ -265,25 +263,36 @@
                     });
                 })();
             `;
-            iframeDoc.body.appendChild(script);
-            console.log('✅ تم حقن البوت');
+            tradingWindow.document.body.appendChild(script);
+            console.log('✅ تم حقن البوت في نافذة التداول');
         } catch(e) {
-            console.log('خطأ، إعادة المحاولة...');
-            setTimeout(injectBot, 3000);
+            console.log('خطأ في الحقن، إعادة المحاولة...');
+            setTimeout(injectIntoTradingWindow, 3000);
         }
     }
     
-    // بدء الحقن عند تحميل iframe
-    frame.onload = () => setTimeout(injectBot, 4000);
-    injectBot();
+    // القائمة الجانبية وزر التنشيط
+    const toggleBtn = document.getElementById('toggleBtn');
+    const menuBtn = document.getElementById('menuBtn');
+    const settingsDiv = document.getElementById('settings');
     
-    // التحكم بزر التنشيط
+    menuBtn.onclick = () => settingsDiv.classList.add('open');
+    document.querySelector('.close').onclick = () => settingsDiv.classList.remove('open');
+    
+    document.getElementById('saveSettings').onclick = () => {
+        settings.amount = parseFloat(document.getElementById('amount').value);
+        settings.asset = document.getElementById('asset').value;
+        settings.account = document.getElementById('account').value;
+        settingsDiv.classList.remove('open');
+        alert('✅ تم حفظ الإعدادات');
+    };
+    
     toggleBtn.onclick = () => {
         botActive = !botActive;
         toggleBtn.textContent = botActive ? '⏹️ إيقاف' : '▶️ تنشيط';
         toggleBtn.classList.toggle('stop', botActive);
         const msg = botActive ? 'start' : 'stop';
-        try { frame.contentWindow.postMessage(msg, '*'); } catch(e) {}
+        if (tradingWindow) tradingWindow.postMessage(msg, '*');
         alert(botActive ? 'تم التفعيل' : 'تم الإيقاف');
     };
 </script>
